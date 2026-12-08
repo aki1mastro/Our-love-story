@@ -7,16 +7,10 @@
     <link rel="stylesheet" href="style.css">
     <script src="codex.js"></script> 
     
-    <link rel="manifest" href="manifest.json">
-    <link rel="apple-touch-icon" href="icon-512.png">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="Love Story">
-    <meta name="theme-color" content="#d23c3c">
-
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 </head>
-
+<body>
 
     <!-- ЭКРАН АВТОРИЗАЦИИ -->
     <div id="auth-overlay" style="
@@ -303,12 +297,10 @@
         function initApp() {
 
         const SECRET_PASSWORD = "1404"; 
-        const container = document.getElementById('timeline-container');        
+        const container = document.getElementById('timeline-container');
 
         const TELEGRAM_BOT_TOKEN = "8676989738:AAEWlwAMKJVBmrmAWrYPnQlZXE-zxTiz3lw"; 
-        // Теперь это массив (список) в квадратных скобках. Идентификаторы пишем в кавычках через запятую:
-        const TELEGRAM_CHAT_IDS = ["338255825", "2064494759"]; 
-
+        const TELEGRAM_CHAT_ID = "338255825";              
 
         async function sendTelegramNotification(text) {
             const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
@@ -390,9 +382,8 @@
                 scrollWheelZoom: true 
             });
 
-            L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 attribution: '&copy; OpenStreetMap contributors',
-                subdomains: 'abcd',
                 maxZoom: 19
             }).addTo(map);
 
@@ -480,7 +471,7 @@
             mapModal.style.display = "flex"; 
             if (!miniMap) {
                 miniMap = L.map('mini-map').setView([43.2389, 76.8897], 11);
-                L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+                L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                     maxZoom: 19
                 }).addTo(miniMap);
 
