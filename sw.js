@@ -1,11 +1,13 @@
 // Service worker: позволяет установить сайт как приложение и открывать его без интернета.
 // Когда меняешь файлы сайта — увеличь номер версии ниже, чтобы телефоны подхватили обновление.
-const CACHE = 'love-story-v1';
+const CACHE = 'love-story-v2';
 const APP_SHELL = [
   './',
   './index.html',
   './style.css',
   './codex.js',
+  './movie.js',
+  './movie.css',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -35,7 +37,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.ok) {
+        if (res.status === 200) { // 200, а не res.ok: кусочки музыки (206) в кэш не кладём
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));
         }
