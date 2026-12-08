@@ -223,6 +223,10 @@
     function onTap(e) {
         if (e.target.closest('button')) return;
         wake();
+        if (Date.now() - lastScroll < 600) return;          // это был скролл текста, а не тап
+        if (e.target.closest('.movie-text.scrollable')) {    // тап по длинному тексту = пауза/продолжить
+            togglePause(); return;
+        }
         const x = e.clientX / window.innerWidth;
         if (x < 0.3) go(idx - 1);
         else if (x > 0.7) go(idx + 1);
@@ -244,10 +248,39 @@
         idleTimer = setTimeout(() => { if (root && !paused) root.classList.add('idle'); }, 3500);
     }
 
+    // ---------- Длинный текст: листаем пальцем ----------
+    let lastScroll = 0;
+    function setupScroll(t, s) {
+        const check = () => {
+            const over = t.scrollHeight > t.clientHeight + 4;
+            t.classList.toggle('scrollable', over);
+            t.classList.toggle('at-end', t.scrollTop + t.clientHeight >= t.scrollHeight - 4);
+            if (over && root && script[idx] === s && !s.extended) {
+                // если текст не помещается — даём на слайд больше времени
+                s.extended = true;
+                const extra = Math.min(12000, Math.round((t.scrollHeight - t.clientHeight) * 25));
+                s.ms += extra;
+                if (!paused) { remaining = remaining - (Date.now() - slideStart) + extra; schedule(remaining); }
+                else remaining += extra;
+                const bar = bars[idx]; bar.classList.remove('now'); bar.style.setProperty('--dur', s.ms + 'ms');
+                void bar.offsetWidth; bar.classList.add('now');
+            }
+        };
+        setTimeout(check, 50);
+        const startReading = () => {
+            lastScroll = Date.now();
+            if (!paused) { togglePause(); root && root.classList.add('reading'); }
+        };
+        t.addEventListener('scroll', () => { lastScroll = Date.now(); t.classList.toggle('at-end', t.scrollTop + t.clientHeight >= t.scrollHeight - 4); }, { passive: true });
+        t.addEventListener('touchmove', startReading, { passive: true });
+        t.addEventListener('wheel', startReading, { passive: true });
+    }
+
     function togglePause() {
         if (!root) return;
         paused = !paused;
         root.classList.toggle('paused', paused);
+        if (!paused) root.classList.remove('reading');
         btnPause.textContent = paused ? '▶' : '⏸';
         if (paused) {
             clearTimeout(timer);
@@ -393,6 +426,8 @@
             if (isChat) { t.appendChild(el('span', 'who', (m.sender || 'Мы') + ':')); t.append('«' + m.text + '»'); }
             else t.textContent = m.text;
             c.appendChild(t);
+            c.appendChild(el('div', 'movie-scroll-hint', '↓ листай, чтобы дочитать'));
+            setupScroll(t, s);
         }
         slide.appendChild(c);
         return slide;
