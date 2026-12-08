@@ -240,7 +240,16 @@
         else return;
         wake();
     }
-    function onVisibility() { if (document.hidden && !paused) togglePause(); }
+    // Пауза кино НЕ останавливает музыку (выключить звук — кнопкой 🔊).
+    // Музыка замолкает только когда сайт свёрнут или экран заблокирован.
+    function onVisibility() {
+        if (document.hidden) {
+            if (!paused) togglePause();
+            if (audio && !audio.paused) audio.pause();
+        } else if (audio && audio.paused && !audio.muted && btnSound && btnSound.textContent === '🔊') {
+            audio.play().catch(() => {});
+        }
+    }
     function wake() {
         if (!root) return;
         root.classList.remove('idle');
@@ -285,10 +294,8 @@
         if (paused) {
             clearTimeout(timer);
             remaining = Math.max(0, remaining - (Date.now() - slideStart));
-            if (audio && !audio.paused) audio.pause();
             root.classList.remove('idle');
         } else {
-            if (audio && audio.paused && !audio.muted && btnSound.textContent === '🔊') audio.play().catch(() => {});
             schedule(remaining);
             wake();
         }
