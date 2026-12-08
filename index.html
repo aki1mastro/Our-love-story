@@ -4,11 +4,43 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Сабина и Аким | Наша История</title>
+
+    <!-- Приложение на телефон (PWA) -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#c0394b">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Наша история">
+
     <link rel="stylesheet" href="style.css">
     <script src="codex.js"></script> 
     
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <style>
+        /* Попап места на карте: фото и ссылка на воспоминание */
+        .place-popup { font-family: 'Montserrat', 'Segoe UI', sans-serif; max-width: 230px; }
+        .place-popup strong { color: #ff4b72; font-size: 1.1rem; }
+        .place-popup .place-desc { color: #2d3436; display: block; margin-top: 4px; }
+        .place-popup img { display: block; width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-top: 8px; cursor: zoom-in; }
+        .place-popup .to-memory { display: inline-block; margin-top: 8px; color: #c0394b; font-weight: 600; cursor: pointer; text-decoration: underline; background: none; border: none; padding: 0; font: inherit; }
+        /* Кнопка «на карте» в карточке воспоминания */
+        .to-map-btn { margin-top: 10px; background: #fff0f3; color: #c0394b; border: 1px solid #ffc9d4; border-radius: 20px; padding: 6px 14px; font-size: 0.85rem; cursor: pointer; font-family: inherit; }
+        /* Подсветка воспоминания, к которому перешли с карты */
+        .memory-container.highlight .content { box-shadow: 0 0 0 4px #ff4b72, 0 10px 30px rgba(255, 75, 114, 0.35); transition: box-shadow 0.4s; }
+        .modal-content select { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #dfe6e9; border-radius: 10px; box-sizing: border-box; font-family: inherit; background: white; }
+        .modal-content { max-height: 90vh; overflow-y: auto; }
+        .form-label { font-size: 0.9rem; color: #636e72; margin-top: 10px; display: block; }
+        /* Кнопка «Установить приложение» (Android/Chrome) */
+        #install-btn { display: none; margin: 10px auto 0; background: #c0394b; color: white; border: none; border-radius: 20px; padding: 8px 18px; font-size: 0.9rem; cursor: pointer; font-family: inherit; }
+        /* Просмотр фото на весь экран */
+        #photo-viewer { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 10000; justify-content: center; align-items: center; }
+        #photo-viewer img { max-width: 95%; max-height: 90%; border-radius: 10px; }
+    </style>
 </head>
 <body>
 
@@ -115,8 +147,6 @@
             <label style="font-size: 0.9rem; color: #636e72; margin-top: 10px; display: block;">Прикрепить фото (необязательно):</label>
             <input type="file" id="new-image" accept="image/*" style="padding: 10px 5px; width: 100%;">
 
-            <input type="password" id="new-password" placeholder="Секретный пароль" required>
-            
             <button id="submit-memory" class="save-btn">Сохранить</button>
             <p id="status-msg" style="text-align: center; color: #ff4b72; font-size: 0.9rem; margin-top: 10px; font-weight: bold;"></p>
         </div>
@@ -136,8 +166,14 @@
             <input type="hidden" id="new-map-lat">
             <input type="hidden" id="new-map-lng">
 
-            <input type="password" id="new-map-password" placeholder="Секретный пароль" required>
-            
+            <label class="form-label" for="new-map-image">📷 Фото места (необязательно):</label>
+            <input type="file" id="new-map-image" accept="image/*" style="padding: 10px 5px; width: 100%;">
+
+            <label class="form-label" for="new-map-memory">💌 Связать с воспоминанием (необязательно):</label>
+            <select id="new-map-memory">
+                <option value="">— без воспоминания —</option>
+            </select>
+
             <button id="submit-map-marker" class="save-btn" style="background: #0984e3;">Добавить на карту</button>
             <p id="map-status-msg" style="text-align: center; color: #0984e3; font-size: 0.9rem; margin-top: 10px; font-weight: bold;"></p>
         </div>
@@ -171,14 +207,19 @@
     <footer>
         <p>Created with ❤️ for Sabina</p>
         <p style="font-size: 0.8rem; opacity: 0.7;">2026</p>
+        <button id="install-btn">📲 Установить на телефон</button>
     </footer>
+
+    <div id="photo-viewer"><img alt=""></div>
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-        import { getFirestore, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+        import { initializeFirestore, persistentLocalCache, collection, addDoc, getDocs, query, limit } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
         import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
-        import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+        import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 
+        // Эти ключи Firebase не секретные: их видно любому сайту на Firebase.
+        // Защиту обеспечивают правила безопасности (firestore.rules и storage.rules).
         const firebaseConfig = {
             apiKey: "AIzaSyBi-chMoOpwQsTq9MWqxJ_qXuNDyMM5NpY",
             authDomain: "love-story-2fe60.firebaseapp.com",
@@ -189,40 +230,66 @@
         };
 
         const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
+        // Локальный кэш: история открывается даже без интернета (в приложении на телефоне)
+        let db;
+        try {
+            db = initializeFirestore(app, { localCache: persistentLocalCache() });
+        } catch (e) {
+            db = initializeFirestore(app, {});
+        }
         const storage = getStorage(app);
         const auth = getAuth(app);
         const provider = new GoogleAuthProvider();
 
-        // ✅ СПИСОК РАЗРЕШЁННЫХ EMAIL — добавь сюда email Сабины
-        const ALLOWED_EMAILS = [
-            "akimdauletkeldy@gmail.com",
-            "sabitkyzysabina004@gmail.com"
-        ];
+        // ✅ Список разрешённых email теперь хранится ТОЛЬКО в правилах Firebase,
+        // а не в коде сайта. Если правила не пустят человека — сайт покажет «Доступ запрещён».
 
         const authOverlay = document.getElementById('auth-overlay');
         const authError = document.getElementById('auth-error');
+        let loginClicked = false;
+        let appStarted = false;
 
         document.getElementById('google-sign-in-btn').addEventListener('click', async () => {
+            loginClicked = true;
+            authError.style.display = 'none';
             try {
-                const result = await signInWithPopup(auth, provider);
-                const email = result.user.email;
-                if (!ALLOWED_EMAILS.includes(email)) {
-                    await signOut(auth);
-                    authError.style.display = 'block';
-                    authError.innerText = `❌ Доступ запрещён для ${email}. Этот сайт только для нас двоих ❤️`;
-                } else {
-                    playTransitionAnimation();
-                }
+                await signInWithPopup(auth, provider);
             } catch (e) {
-                if (e.code !== 'auth/popup-closed-by-user') {
+                if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') {
+                    // Если телефон блокирует всплывающее окно — входим через переход на страницу Google
+                    await signInWithRedirect(auth, provider);
+                } else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
                     console.error("Ошибка входа:", e);
+                    authError.style.display = 'block';
+                    authError.innerText = "Не получилось войти 😔 Попробуй ещё раз.";
                 }
             }
         });
 
-        onAuthStateChanged(auth, (user) => {
-            if (user && ALLOWED_EMAILS.includes(user.email)) {
+        // Проверяем доступ через сам Firebase: если правила не пускают — это чужой аккаунт
+        async function hasAccess() {
+            try {
+                await getDocs(query(collection(db, "user_memories"), limit(1)));
+                return true;
+            } catch (e) {
+                if (e.code === 'permission-denied') return false;
+                return true; // нет интернета и т.п. — пускаем, данные возьмутся из кэша
+            }
+        }
+
+        onAuthStateChanged(auth, async (user) => {
+            if (!user || appStarted) return;
+            if (!(await hasAccess())) {
+                const email = user.email;
+                await signOut(auth);
+                authError.style.display = 'block';
+                authError.innerText = `❌ Доступ запрещён для ${email}. Этот сайт только для нас двоих ❤️`;
+                return;
+            }
+            appStarted = true;
+            if (loginClicked) {
+                playTransitionAnimation();
+            } else {
                 authOverlay.style.display = 'none';
                 initApp();
             }
@@ -296,27 +363,40 @@
 
         function initApp() {
 
-        const SECRET_PASSWORD = "1404"; 
         const container = document.getElementById('timeline-container');
 
-        const TELEGRAM_BOT_TOKEN = "8676989738:AAEWlwAMKJVBmrmAWrYPnQlZXE-zxTiz3lw"; 
-        const TELEGRAM_CHAT_ID = "338255825";              
+        // Telegram-уведомления больше НЕ отправляются из браузера: токен бота был виден всем.
+        // Если нужны уведомления — их отправляет облачная функция (папка functions/, см. инструкцию).
 
-        async function sendTelegramNotification(text) {
-            const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
+        // Защита от «сломанного» текста: спецсимволы показываем как текст, а не как HTML
+        function esc(v) {
+            return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        // Уменьшаем фото перед загрузкой (быстрее грузится с телефона и меньше места в хранилище)
+        async function compressImage(file, maxSize = 1600, quality = 0.85) {
             try {
-                await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        chat_id: TELEGRAM_CHAT_ID,
-                        text: text,
-                        parse_mode: 'HTML'
-                    })
-                });
-            } catch (error) {
-                console.error("Ошибка отправки в Telegram:", error);
+                const bitmap = await createImageBitmap(file);
+                const scale = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(bitmap.width * scale);
+                canvas.height = Math.round(bitmap.height * scale);
+                canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+                const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', quality));
+                return blob || file;
+            } catch (e) {
+                return file; // браузер не смог прочитать формат — грузим как есть
             }
+        }
+
+        async function uploadPhoto(file, folder) {
+            const data = await compressImage(file);
+            const isJpeg = data !== file || /jpe?g$/i.test(file.name);
+            const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[^\wа-яё-]+/gi, '_');
+            const name = `${folder}/${Date.now()}_${baseName}${data !== file ? '.jpg' : (file.name.match(/\.[^.]+$/) || [''])[0]}`;
+            const storageReference = ref(storage, name);
+            await uploadBytes(storageReference, data, { contentType: data !== file ? 'image/jpeg' : (file.type || (isJpeg ? 'image/jpeg' : 'image/*')) });
+            return await getDownloadURL(storageReference);
         }
 
         function parseDate(dateStr) {
@@ -325,51 +405,100 @@
             return new Date(`${year}-${month}-${day}`);
         }
 
+        let allMemories = [];          // все воспоминания (с id)
+        const placesByMemory = {};     // id воспоминания -> маркер на карте
+        let loveMap = null;
+
         function renderTimeline(allData) {
-            container.innerHTML = ""; 
             allData.sort((a, b) => parseDate(a.date) - parseDate(b.date));
 
-            allData.forEach((mem, index) => {
+            container.innerHTML = allData.map((mem, index) => {
                 const side = index % 2 === 0 ? 'left' : 'right';
                 let contentHtml = '';
 
                 if (mem.type === 'photo') {
                     contentHtml = `
-                        <p class="description">${mem.text}</p>
+                        <p class="description">${esc(mem.text)}</p>
                         <div class="img-container">
-                            <img src="${mem.image}" alt="${mem.title}" onerror="this.style.display='none'">
+                            <img src="${esc(mem.image)}" alt="${esc(mem.title)}" loading="lazy" onerror="this.style.display='none'">
                         </div>
                     `;
                 } else if (mem.type === 'event') {
-                    contentHtml = `<p class="description event-text">${mem.text}</p>`;
+                    contentHtml = `<p class="description event-text">${esc(mem.text)}</p>`;
                 } else {
-                    contentHtml = `<p class="chat-quote"><b>${mem.sender || 'Мы'}:</b> ${mem.text}</p>`;
+                    contentHtml = `<p class="chat-quote"><b>${esc(mem.sender || 'Мы')}:</b> ${esc(mem.text)}</p>`;
                 }
 
-                const html = `
-                    <div class="memory-container ${side}">
+                return `
+                    <div class="memory-container ${side}" id="mem-${esc(mem.id)}">
                         <div class="content">
-                            <div class="date">${mem.date}</div>
-                            <h2>${mem.title}</h2>
+                            <div class="date">${esc(mem.date)}</div>
+                            <h2>${esc(mem.title)}</h2>
                             ${contentHtml}
+                            <button class="to-map-btn" data-mem="${esc(mem.id)}" style="display:none;">📍 Показать на карте</button>
                         </div>
                     </div>
                 `;
-                container.innerHTML += html;
-            });
+            }).join('');
+            updateMapButtons();
             checkScroll();
         }
+
+        // Показываем кнопку «на карте» у воспоминаний, к которым привязано место
+        function updateMapButtons() {
+            document.querySelectorAll('.to-map-btn').forEach(b => {
+                b.style.display = placesByMemory[b.dataset.mem] ? 'inline-block' : 'none';
+            });
+        }
+
+        container.addEventListener('click', (e) => {
+            const b = e.target.closest('.to-map-btn');
+            if (!b) return;
+            const marker = placesByMemory[b.dataset.mem];
+            if (!marker || !loveMap) return;
+            document.getElementById('love-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setTimeout(() => { loveMap.setView(marker.getLatLng(), 15); marker.openPopup(); }, 500);
+        });
+
+        // Переход из попапа карты к воспоминанию
+        window.goToMemory = (memId) => {
+            const el = document.getElementById('mem-' + memId);
+            if (!el) return;
+            el.classList.add('show');
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.classList.add('highlight');
+            setTimeout(() => el.classList.remove('highlight'), 3000);
+        };
+
+        // Фото на весь экран
+        const viewer = document.getElementById('photo-viewer');
+        window.openPhoto = (url) => { viewer.querySelector('img').src = url; viewer.style.display = 'flex'; };
+        viewer.onclick = () => { viewer.style.display = 'none'; };
 
         async function loadAllMemories() {
             let combinedMemories = [];
             try {
                 const querySnapshot = await getDocs(collection(db, "user_memories"));
-                querySnapshot.forEach((doc) => { combinedMemories.push(doc.data()); });
+                querySnapshot.forEach((d) => { combinedMemories.push({ id: d.id, ...d.data() }); });
             } catch (error) { console.error("Ошибка БД:", error); }
+            allMemories = combinedMemories;
             renderTimeline(combinedMemories);
         }
 
         loadAllMemories();
+
+        function placePopupHtml(loc) {
+            let html = `<div class="place-popup">
+                <strong>${esc(loc.title)}</strong>
+                <span class="place-desc">${esc(loc.desc)}</span>`;
+            if (loc.photo) {
+                html += `<img src="${esc(loc.photo)}" alt="${esc(loc.title)}" loading="lazy" onclick="openPhoto(this.src)" onerror="this.style.display='none'">`;
+            }
+            if (loc.memoryId) {
+                html += `<button class="to-memory" onclick="goToMemory('${esc(loc.memoryId)}')">💌 Открыть воспоминание</button>`;
+            }
+            return html + `</div>`;
+        }
 
         async function initAndLoadMap() {
             const mapContainer = document.getElementById('love-map');
@@ -381,6 +510,7 @@
                 zoomControl: true,
                 scrollWheelZoom: true 
             });
+            loveMap = map;
 
             L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 attribution: '&copy; OpenStreetMap contributors',
@@ -399,16 +529,15 @@
 
             try {
                 const querySnapshot = await getDocs(collection(db, "map_markers"));
-                querySnapshot.forEach((doc) => {
-                    const loc = doc.data();
+                querySnapshot.forEach((d) => {
+                    const loc = d.data();
                     if (loc.lat && loc.lng) {
                         const marker = L.marker([loc.lat, loc.lng], {icon: heartIcon}).addTo(map);
-                        marker.bindPopup(`
-                            <strong style="color: #ff4b72; font-family: 'Montserrat', sans-serif; font-size: 1.1rem;">${loc.title}</strong><br>
-                            <span style="font-family: 'Segoe UI', sans-serif; color: #2d3436;">${loc.desc}</span>
-                        `);
+                        marker.bindPopup(placePopupHtml(loc), { maxWidth: 260 });
+                        if (loc.memoryId) placesByMemory[loc.memoryId] = marker;
                     }
                 });
+                updateMapButtons();
             } catch (error) {
                 console.error("Ошибка загрузки точек карты:", error);
             }
@@ -469,6 +598,12 @@
         
         mapBtn.onclick = () => { 
             mapModal.style.display = "flex"; 
+
+            // Заполняем список воспоминаний для привязки к месту (новые сверху)
+            const select = document.getElementById('new-map-memory');
+            const sorted = [...allMemories].sort((a, b) => parseDate(b.date) - parseDate(a.date));
+            select.innerHTML = '<option value="">— без воспоминания —</option>' +
+                sorted.map(m => `<option value="${esc(m.id)}">${esc(m.date)} · ${esc(m.title)}</option>`).join('');
             if (!miniMap) {
                 miniMap = L.map('mini-map').setView([43.2389, 76.8897], 11);
                 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -506,12 +641,10 @@
             const dateVal = document.getElementById("new-date").value;
             const titleVal = document.getElementById("new-title").value;
             const textVal = document.getElementById("new-text").value;
-            const passVal = document.getElementById("new-password").value;
             const fileInput = document.getElementById("new-image");
             const statusMsg = document.getElementById("status-msg");
 
             if (!dateVal || !titleVal || !textVal) { statusMsg.innerText = "Заполните текстовые поля!"; return; }
-            if (passVal !== SECRET_PASSWORD) { statusMsg.innerText = "Неверный пароль!"; return; }
 
             const [year, month, day] = dateVal.split('-');
             const formattedDate = `${day}.${month}.${year}`;
@@ -520,10 +653,7 @@
             try {
                 if (fileInput.files.length > 0) {
                     statusMsg.innerText = "Грузим фото... ⏳";
-                    const file = fileInput.files[0];
-                    const storageReference = ref(storage, 'memories_photos/' + Date.now() + '_' + file.name);
-                    await uploadBytes(storageReference, file);
-                    imageUrl = await getDownloadURL(storageReference);
+                    imageUrl = await uploadPhoto(fileInput.files[0], 'memories_photos');
                     memoryType = "photo"; 
                 }
 
@@ -532,14 +662,11 @@
                     date: formattedDate, title: titleVal, text: textVal, type: memoryType, image: imageUrl
                 });
 
-                sendTelegramNotification(`❤️ <b>Добавлена новая история!</b>\n\n<b>Дата:</b> ${formattedDate}\n<b>Заголовок:</b> ${titleVal}\n<b>Текст:</b> ${textVal}`);
-                
                 statusMsg.innerText = "Готово! ❤️";
                 setTimeout(() => {
                     modal.style.display = "none";
                     document.getElementById("new-title").value = '';
                     document.getElementById("new-text").value = '';
-                    document.getElementById("new-password").value = '';
                     document.getElementById("new-image").value = '';
                     statusMsg.innerText = '';
                     loadAllMemories(); 
@@ -550,7 +677,8 @@
         document.getElementById("submit-map-marker").addEventListener("click", async () => {
             const titleVal = document.getElementById("new-map-title").value;
             const descVal = document.getElementById("new-map-desc").value;
-            const passVal = document.getElementById("new-map-password").value;
+            const fileInput = document.getElementById("new-map-image");
+            const memoryId = document.getElementById("new-map-memory").value;
             const statusMsg = document.getElementById("map-status-msg");
             
             const latVal = document.getElementById("new-map-lat").value;
@@ -558,19 +686,23 @@
 
             if (!titleVal || !descVal) { statusMsg.innerText = "Заполните название и описание!"; return; }
             if (!latVal || !lngVal) { statusMsg.innerText = "Пожалуйста, тапните на место на мини-карте! 📍"; return; }
-            if (passVal !== SECRET_PASSWORD) { statusMsg.innerText = "Неверный пароль!"; return; }
 
             const lat = parseFloat(latVal);
             const lng = parseFloat(lngVal);
 
             try {
+                let photoUrl = "";
+                if (fileInput.files.length > 0) {
+                    statusMsg.innerText = "Грузим фото... ⏳";
+                    photoUrl = await uploadPhoto(fileInput.files[0], 'map_photos');
+                }
+
                 statusMsg.innerText = "Отправляем на карту... ⏳";
                 await addDoc(collection(db, "map_markers"), {
-                    title: titleVal, desc: descVal, lat: lat, lng: lng
+                    title: titleVal, desc: descVal, lat: lat, lng: lng,
+                    photo: photoUrl, memoryId: memoryId
                 });
 
-                sendTelegramNotification(`📍 <b>Новое место на карте!</b>\n\n<b>Название:</b> ${titleVal}\n<b>Описание:</b> ${descVal}`);
-                
                 statusMsg.innerText = "Добавлено! 📍 Перезагрузка...";
                 setTimeout(() => { window.location.reload(); }, 1500);
             } catch (e) { statusMsg.innerText = "Ошибка: " + e.message; }
@@ -643,6 +775,30 @@
         updateShiftTracker();
 
         } // конец initApp()
+
+        // --- ПРИЛОЖЕНИЕ НА ТЕЛЕФОН (PWA) ---
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service worker:', e));
+            });
+        }
+
+        // Android/Chrome: показываем кнопку «Установить», когда браузер разрешает установку
+        let installPrompt = null;
+        const installBtn = document.getElementById('install-btn');
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            installPrompt = e;
+            installBtn.style.display = 'block';
+        });
+        installBtn.addEventListener('click', async () => {
+            if (!installPrompt) return;
+            installPrompt.prompt();
+            await installPrompt.userChoice;
+            installPrompt = null;
+            installBtn.style.display = 'none';
+        });
+        window.addEventListener('appinstalled', () => { installBtn.style.display = 'none'; });
     </script>
 </body>
 </html>
