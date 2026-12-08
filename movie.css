@@ -106,11 +106,28 @@
 .movie-text {
     font-weight: 300; font-size: clamp(1rem, 3.6vw, 1.35rem); line-height: 1.6;
     color: rgba(255,255,255,0.9);
-    max-height: 34vh; overflow: hidden;
-    -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent);
-            mask-image: linear-gradient(to bottom, #000 80%, transparent);
+    max-height: 34vh;
+    overflow-y: auto; overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    -webkit-user-select: text; user-select: text;
+    scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.35) transparent;
     white-space: pre-line;
+    padding-right: 6px;
 }
+.movie-slide.textonly .movie-text { max-height: 46vh; }
+/* Длинный текст: снизу мягкое затухание, пока не долистали до конца */
+.movie-text.scrollable:not(.at-end) {
+    -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent);
+            mask-image: linear-gradient(to bottom, #000 78%, transparent);
+}
+.movie-scroll-hint {
+    display: none; margin-top: 8px; font-size: 0.8rem; letter-spacing: 1px;
+    color: rgba(255,255,255,0.6); animation: movie-bounce 1.6s ease-in-out infinite;
+}
+.movie-text.scrollable:not(.at-end) + .movie-scroll-hint { display: block; }
+@keyframes movie-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+/* Пауза «читаем»: большой значок паузы не закрывает текст */
+.movie.reading .movie-pause-badge { display: none !important; }
 .movie-text.quote { font-style: italic; }
 .movie-text .who { display: block; font-style: normal; font-weight: 600; color: #ff7e67; margin-bottom: 4px; }
 
